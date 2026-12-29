@@ -1,0 +1,33 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # GitHub-hosted runners have no NVIDIA GPU, so this installs nvcc/cudart
+      # to verify the project *compiles* cleanly against the CUDA toolchain.
+      # GPU kernels are built here but not executed -- running the search or
+      # benchmark binaries requires an actual CUDA device (e.g. Colab's T4;
+      # see README.md / scripts/colab_setup.sh).
+      - name: Install CUDA toolkit
+        uses: Jimver/cuda-toolkit@v0.2.15
+        id: cuda-toolkit
+        with:
+          cuda: '12.2.0'
+          method: network
+          sub-packages: '["nvcc","cudart"]'
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=75
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Run CPU-only correctness tests
+        run: ctest --test-dir build --output-on-failure
